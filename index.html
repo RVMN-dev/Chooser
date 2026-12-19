@@ -66,7 +66,8 @@ body.mode-wheel #modeBtn .i-wheel{display:none}
 body.mode-wheel #fingerOpts{opacity:0;pointer-events:none;transform:translateY(-14px) scale(.96)}
 body.mode-wheel #wheelOpts{opacity:1;pointer-events:auto;transform:none}
 body.mode-wheel #hint,body.mode-wheel #status{opacity:0}
-#editBtn{width:52px;height:52px;border-radius:50%;border:0;background:rgba(255,255,255,.2);display:grid;place-items:center;cursor:pointer;padding:0;touch-action:manipulation}
+#editBtn{height:52px;border-radius:999px;border:0;background:rgba(255,255,255,.2);display:flex;align-items:center;gap:8px;padding:0 10px 0 18px;cursor:pointer;touch-action:manipulation;color:#fff;font:500 18px Fredoka,system-ui,sans-serif}
+#editBtn b{background:#fff;color:#3a0ca3;border-radius:999px;min-width:34px;height:34px;display:grid;place-items:center;font-size:17px;padding:0 8px}
 #editBtn svg{width:24px;height:24px}
 #cnt{display:flex;align-items:center;background:rgba(255,255,255,.2);border-radius:999px;padding:4px;gap:2px}
 #cnt button{font:700 24px Fredoka,system-ui,sans-serif;color:#fff;background:none;border:0;width:44px;height:44px;border-radius:50%;cursor:pointer;touch-action:manipulation}
@@ -101,6 +102,10 @@ body.editing #sheet{transform:none}
   font:500 17px Fredoka,system-ui,sans-serif;color:#fff;background:rgba(255,255,255,.14);outline:0;
   -webkit-user-select:text;user-select:text;touch-action:manipulation;
 }
+#sheet .del{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:#fff;font:700 20px Fredoka,system-ui,sans-serif;cursor:pointer;display:grid;place-items:center;padding:0}
+#add{width:100%;height:52px;border:2px dashed rgba(255,255,255,.45);border-radius:16px;background:none;color:#fff;font:700 28px Fredoka,system-ui,sans-serif;cursor:pointer;margin:4px 0 12px;display:flex;align-items:center;justify-content:center;gap:8px}
+#add span{font-size:17px;font-weight:500}
+#add[hidden]{display:none}
 .row input::placeholder{color:rgba(255,255,255,.45)}
 .row input:focus{background:rgba(255,255,255,.24);box-shadow:0 0 0 2px #fff}
 #done{width:100%;height:54px;border:0;border-radius:999px;background:#fff;color:#3a0ca3;font:700 20px Fredoka,system-ui,sans-serif;margin-top:6px;cursor:pointer}
@@ -147,8 +152,7 @@ body.active #hint{opacity:0}
   <div id="seg"><button data-n="1" aria-pressed="true">1</button><button data-n="2" aria-pressed="false">2</button></div>
  </div>
  <div id="wheelOpts">
-  <div id="cnt"><button id="minus" aria-label="weniger">−</button><b id="n">6</b><button id="plus" aria-label="mehr">+</button></div>
-  <button id="editBtn" aria-label="Namen bearbeiten"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
+  <button id="editBtn" aria-label="Namen bearbeiten"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Namen</span><b id="n">2</b></button>
  </div>
 </div>
 <button id="modeBtn" aria-label="Modus wechseln">
@@ -158,7 +162,7 @@ body.active #hint{opacity:0}
 <div id="wheelView"><canvas id="wc"></canvas><div id="wmsg"></div><button id="rmBtn" aria-label="Gewinnerfeld entfernen"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><button id="spinBtn">Drehen</button></div>
 <div id="shade"></div>
 <canvas id="slime"></canvas>
-<div id="sheet"><div class="grab"></div><h2>Namen</h2><div id="rows"></div><button id="done">Fertig</button></div>
+<div id="sheet"><div class="grab"></div><h2>Namen</h2><div id="rows"></div><button id="add" aria-label="Feld hinzufügen">+ <span>Feld hinzufügen</span></button><button id="done">Fertig</button></div>
 <div id="hint">
   <h1>Chooser</h1>
   <p>Legt alle einen Finger auf den Bildschirm</p>
@@ -316,19 +320,20 @@ function drawPlayer(f, now, scale, alpha){
 let mode = 'fingers';
 const wc = document.getElementById('wc'), wx = wc.getContext('2d');
 // 8 Farben im Paletten-Stil, ohne Weiß; so sortiert, dass Nachbarn sich gut abheben
-const WCOL = ['#f72585','#4cc9f0','#7209b7','#4895ef','#b5179e','#4361ee','#72efdd','#9d4edd'];
-const LIGHT = new Set(['#4cc9f0','#72efdd']);
+const WCOL = ['#f72585','#4cc9f0','#7209b7','#4895ef','#b5179e','#4361ee','#72efdd','#9d4edd','#ff7eb6','#3a0ca3',
+              '#64dfdf','#c77dff','#48bfe3','#da70d6','#5e60ce','#80ffdb','#560bad','#ffafcc','#3f37c9','#e0aaff'];
+const PINKISH = new Set(['#b5179e','#ff7eb6','#da70d6','#ffafcc']);   // dürfen nicht neben dem ersten Pink landen
+const LIGHT = new Set(['#4cc9f0','#72efdd','#64dfdf','#80ffdb','#ffafcc','#e0aaff','#c77dff','#48bfe3','#ff7eb6']);
 const TAU = Math.PI * 2;
 let wn = 6, wAngle = 0, wSpin = null, wWind = null, wWin = -1, drag = null;
 const ptr = {phi: 0, v: 0, t: 0, prev: 0};   // Zeiger: Auslenkung (rad) und Geschwindigkeit
-let names = Array(8).fill('');
-try { wn = Math.min(8, Math.max(2, +localStorage.getItem('chooser.fields') || 6)); } catch(_){}
-try { const sv = JSON.parse(localStorage.getItem('chooser.names') || '[]'); if (Array.isArray(sv)) names = names.map((_, i) => String(sv[i] || '')); } catch(_){}
+let names = Array(20).fill('');
+wn = 2;   // jede Sitzung startet mit 2 Feldern
 const nEl = document.getElementById('n'), wmsg = document.getElementById('wmsg'), rows = document.getElementById('rows');
-const saveNames = () => { try { localStorage.setItem('chooser.names', JSON.stringify(names)); } catch(_){} };
+const saveNames = () => {};
 function wheelColors(){
   const c = WCOL.slice(0, wn);
-  if (wn === 5) c[4] = '#9d4edd';   // Magenta läge sonst direkt neben Pink
+  if (wn > 3 && PINKISH.has(c[wn-1])) [c[wn-1], c[wn-2]] = [c[wn-2], c[wn-1]];   // letztes Feld grenzt ans erste
   return c;
 }
 function setMsg(){
@@ -351,19 +356,29 @@ function buildRows(){
     inp.autocomplete = 'off'; inp.enterKeyHint = i === wn - 1 ? 'done' : 'next';
     inp.addEventListener('input', () => { names[i] = inp.value; saveNames(); });
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); (rows.children[i+1]?.querySelector('input') || inp).focus(); if (i === wn - 1) closeSheet(); } });
-    r.append(dot, inp); rows.append(r);
+    r.append(dot, inp);
+    if (wn > 2) {
+      const del = document.createElement('button'); del.className = 'del'; del.textContent = '×'; del.setAttribute('aria-label', 'Feld entfernen');
+      del.onclick = () => { names.splice(i, 1); names.push(''); setFields(wn - 1); };
+      r.append(del);
+    }
+    rows.append(r);
   }
+  document.getElementById('add').hidden = wn >= 20;
 }
 function setFields(n){
-  wn = Math.min(8, Math.max(2, n)); nEl.textContent = wn;
+  wn = Math.min(20, Math.max(2, n)); nEl.textContent = wn;
   wAngle = -Math.PI / wn; ptr.prev = wAngle;   // Feldmitte unter dem Zeiger, kein Stift
-  try { localStorage.setItem('chooser.fields', wn); } catch(_){}
   clearResult(); buildRows();
 }
 function openSheet(){ if (wSpin) return; document.body.classList.add('editing'); }
 function closeSheet(){ document.activeElement && document.activeElement.blur(); document.body.classList.remove('editing'); }
-document.getElementById('minus').onclick = () => setFields(wn - 1);
-document.getElementById('plus').onclick = () => setFields(wn + 1);
+document.getElementById('add').onclick = () => {
+  if (wn >= 20) return;
+  names[wn] = ''; setFields(wn + 1);
+  const ins = rows.querySelectorAll('input'); const last = ins[ins.length - 1];
+  last.focus(); last.scrollIntoView({block: 'nearest'});
+};
 document.getElementById('editBtn').onclick = openSheet;
 document.getElementById('done').onclick = closeSheet;
 document.getElementById('shade').onclick = closeSheet;
@@ -454,18 +469,18 @@ function slimeEdge(e, dir, drips, grow, bow, down, now){
 function drawSlime(now){
   if (!slime) return;
   if (sc.width !== W * dpr || sc.height !== H * dpr) { sc.width = W * dpr; sc.height = H * dpr; }
-  const TOTAL = 1150, t = Math.min(1, (now - slime.t0) / TOTAL);
+  const TOTAL = 780, t = Math.min(1, (now - slime.t0) / TOTAL);
   sx.setTransform(1, 0, 0, 1, 0, 0); sx.clearRect(0, 0, sc.width, sc.height);
   if (t >= 1) { slime = null; document.body.classList.remove('sliming'); return; }
   if (slime.fromRight) sx.setTransform(dpr, 0, 0, dpr, 0, 0); else sx.setTransform(-dpr, 0, 0, dpr, W * dpr, 0);
   // Weiche Geschwindigkeitskurve: Vorder- und Hinterkante laufen zeitversetzt auf derselben Sinus-Kurve
-  const M = W * 0.75 + 80, D = 0.42;
+  const M = W * 0.75 + 80, D = 0.34;
   const pf = Math.min(1, t / (1 - D)), pb = Math.max(0, (t - D) / (1 - D));
   const curve = p => (1 - Math.cos(Math.PI * p)) / 2, speed = p => Math.sin(Math.PI * p);
   const lead = W - (W + M) * curve(pf);
-  const trail = W + M - (W + 2 * M) * curve(pb);
+  const trail = W + 20 - (W + 20 + M) * curve(pb);
   const bowF = W * 0.16 * speed(pf), bowB = W * 0.16 * speed(pb);
-  if (!slime.swapped && ((lead <= 0 && trail >= W) || t > 0.55)) { slime.swapped = true; setMode(slime.target); }
+  if (!slime.swapped && (lead <= 0 || t > 0.45)) { slime.swapped = true; setMode(slime.target); }
   sx.beginPath();
   sx.moveTo(trail, -20);
   slimeEdge(lead, -1, slime.front, Math.min(1, pf * 2.5), bowF, true, now);   // Vorderkante, Tropfen voraus
