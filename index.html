@@ -60,16 +60,50 @@ body.active #bar,body.active #modeBtn,body.spinning #bar,body.spinning #modeBtn{
 #modeBtn .i-fing{display:none}
 body.mode-wheel #modeBtn .i-fing{display:block}
 body.mode-wheel #modeBtn .i-wheel{display:none}
-#wheelOpts{display:none}
-body.mode-wheel #fingerOpts{display:none}
-body.mode-wheel #wheelOpts{display:flex;align-items:center;gap:10px}
-body.mode-wheel #hint,body.mode-wheel #status{display:none}
-#fingerOpts{display:flex;align-items:center;gap:10px}
+#bar{display:grid;justify-items:center;align-items:center}
+#fingerOpts,#wheelOpts{grid-area:1/1;display:flex;align-items:center;gap:10px;transition:opacity .35s ease,transform .45s cubic-bezier(.2,.8,.2,1)}
+#wheelOpts{opacity:0;pointer-events:none;transform:translateY(-14px) scale(.96)}
+body.mode-wheel #fingerOpts{opacity:0;pointer-events:none;transform:translateY(-14px) scale(.96)}
+body.mode-wheel #wheelOpts{opacity:1;pointer-events:auto;transform:none}
+body.mode-wheel #hint,body.mode-wheel #status{opacity:0}
+#editBtn{width:52px;height:52px;border-radius:50%;border:0;background:rgba(255,255,255,.2);display:grid;place-items:center;cursor:pointer;padding:0;touch-action:manipulation}
+#editBtn svg{width:24px;height:24px}
 #cnt{display:flex;align-items:center;background:rgba(255,255,255,.2);border-radius:999px;padding:4px;gap:2px}
 #cnt button{font:700 24px Fredoka,system-ui,sans-serif;color:#fff;background:none;border:0;width:44px;height:44px;border-radius:50%;cursor:pointer;touch-action:manipulation}
 #cnt b{min-width:34px;text-align:center;font:700 20px Fredoka,system-ui,sans-serif}
-#wheelView{position:fixed;inset:0;z-index:3;display:none;touch-action:manipulation}
-body.mode-wheel #wheelView{display:block}
+#wheelView{
+  position:fixed;inset:0;z-index:3;touch-action:none;
+  opacity:0;pointer-events:none;transform:scale(.78) rotate(-50deg);
+  transition:opacity .4s ease,transform .6s cubic-bezier(.2,.9,.25,1);
+}
+body.mode-wheel #wheelView{opacity:1;pointer-events:auto;transform:none}
+canvas#c{transition:opacity .35s ease,transform .5s ease}
+body.mode-wheel canvas#c{opacity:0;transform:scale(1.08)}
+#wmsg{
+  position:absolute;left:0;right:0;bottom:calc(120px + env(safe-area-inset-bottom));text-align:center;padding:0 24px;
+  font-weight:500;font-size:17px;opacity:.85;text-shadow:0 2px 10px rgba(0,0,0,.3);pointer-events:none;
+  transition:opacity .25s ease,transform .45s cubic-bezier(.2,.9,.25,1);
+}
+#wmsg.win{font-size:clamp(34px,10vw,54px);font-weight:700;opacity:1;line-height:1.05;word-break:break-word}
+#sheet{
+  position:fixed;left:0;right:0;bottom:0;z-index:8;background:#2a0a78;border-radius:26px 26px 0 0;
+  padding:12px 20px calc(20px + env(safe-area-inset-bottom));max-height:78vh;overflow:auto;
+  transform:translateY(105%);transition:transform .45s cubic-bezier(.2,.9,.25,1);touch-action:pan-y;
+  box-shadow:0 -10px 40px rgba(0,0,0,.35);
+}
+body.editing #sheet{transform:none}
+#sheet .grab{width:44px;height:5px;border-radius:3px;background:rgba(255,255,255,.35);margin:0 auto 14px}
+#sheet h2{font-size:24px;font-weight:700;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.row i{flex:none;width:26px;height:26px;border-radius:50%;border:3px solid #fff}
+.row input{
+  flex:1;min-width:0;height:48px;border-radius:14px;border:0;padding:0 14px;
+  font:500 17px Fredoka,system-ui,sans-serif;color:#fff;background:rgba(255,255,255,.14);outline:0;
+  -webkit-user-select:text;user-select:text;touch-action:manipulation;
+}
+.row input::placeholder{color:rgba(255,255,255,.45)}
+.row input:focus{background:rgba(255,255,255,.24);box-shadow:0 0 0 2px #fff}
+#done{width:100%;height:54px;border:0;border-radius:999px;background:#fff;color:#3a0ca3;font:700 20px Fredoka,system-ui,sans-serif;margin-top:6px;cursor:pointer}
 #wc{position:absolute;inset:0;width:100%;height:100%}
 #spinBtn{
   position:absolute;left:50%;bottom:calc(36px + env(safe-area-inset-bottom));transform:translateX(-50%);
@@ -102,15 +136,17 @@ body.active #hint{opacity:0}
  <div id="fingerOpts"><span>Gewinner</span>
   <div id="seg"><button data-n="1" aria-pressed="true">1</button><button data-n="2" aria-pressed="false">2</button></div>
  </div>
- <div id="wheelOpts"><span>Felder</span>
+ <div id="wheelOpts">
   <div id="cnt"><button id="minus" aria-label="weniger">−</button><b id="n">6</b><button id="plus" aria-label="mehr">+</button></div>
+  <button id="editBtn" aria-label="Namen bearbeiten"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
  </div>
 </div>
 <button id="modeBtn" aria-label="Modus wechseln">
   <svg class="i-wheel" viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="2.6"><circle cx="16" cy="16" r="12"/><path d="M16 4v24M4 16h24M7.5 7.5l17 17M24.5 7.5l-17 17" stroke-width="1.6"/><circle cx="16" cy="16" r="3" fill="#fff"/></svg>
   <svg class="i-fing" viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="2.6"><circle cx="16" cy="13" r="6" fill="#fff"/><circle cx="16" cy="13" r="10"/><path d="M16 22v8" stroke-linecap="round" stroke-width="3.2"/></svg>
 </button>
-<div id="wheelView"><canvas id="wc"></canvas><button id="spinBtn">Drehen</button></div>
+<div id="wheelView"><canvas id="wc"></canvas><div id="wmsg"></div><button id="spinBtn">Drehen</button></div>
+<div id="sheet"><div class="grab"></div><h2>Namen</h2><div id="rows"></div><button id="done">Fertig</button></div>
 <div id="hint">
   <h1>Chooser</h1>
   <p>Legt alle einen Finger auf den Bildschirm</p>
@@ -268,48 +304,113 @@ function drawPlayer(f, now, scale, alpha){
 let mode = 'fingers';
 const wc = document.getElementById('wc'), wx = wc.getContext('2d');
 const WCOL = ['#f72585','#4cc9f0','#ffffff','#7209b7','#4361ee'];
-let wn = 6, wAngle = 0, wSpin = null, wWin = -1;
+const LIGHT = new Set(['#ffffff','#4cc9f0']);
+const TAU = Math.PI * 2;
+let wn = 6, wAngle = 0, wSpin = null, wWin = -1, drag = null, kick = 0, lastSeg = -1;
+let names = Array(8).fill('');
 try { wn = Math.min(8, Math.max(2, +localStorage.getItem('chooser.fields') || 6)); } catch(_){}
-const nEl = document.getElementById('n');
+try { const sv = JSON.parse(localStorage.getItem('chooser.names') || '[]'); if (Array.isArray(sv)) names = names.map((_, i) => String(sv[i] || '')); } catch(_){}
+const nEl = document.getElementById('n'), wmsg = document.getElementById('wmsg'), rows = document.getElementById('rows');
+const saveNames = () => { try { localStorage.setItem('chooser.names', JSON.stringify(names)); } catch(_){} };
 function wheelColors(){
   const c = Array.from({length: wn}, (_, i) => WCOL[i % WCOL.length]);
   if (wn > 1 && c[wn-1] === c[0]) c[wn-1] = '#4895ef';   // keine zwei gleichen Nachbarn
   return c;
 }
-function setFields(n){
-  wn = Math.min(8, Math.max(2, n)); nEl.textContent = wn; wWin = -1;
-  document.body.classList.remove('chosen');
-  try { localStorage.setItem('chooser.fields', wn); } catch(_){}
+function setMsg(){
+  const onWhite = wWin >= 0 && wheelColors()[wWin] === '#ffffff';
+  wmsg.style.color = onWhite ? '#3a0ca3' : ''; wmsg.style.textShadow = onWhite ? 'none' : '';
+  if (wWin >= 0 && names[wWin].trim()) { wmsg.textContent = names[wWin].trim(); wmsg.className = 'win'; }
+  else if (wWin >= 0) { wmsg.textContent = 'Feld ' + (wWin + 1); wmsg.className = 'win'; }
+  else { wmsg.textContent = 'Antippen oder Rad anschubsen'; wmsg.className = ''; }
 }
+function clearResult(){ wWin = -1; document.body.classList.remove('chosen'); setMsg(); }
+function buildRows(){
+  const cols = wheelColors();
+  rows.innerHTML = '';
+  for (let i = 0; i < wn; i++) {
+    const r = document.createElement('div'); r.className = 'row';
+    const dot = document.createElement('i'); dot.style.background = cols[i];
+    const inp = document.createElement('input');
+    inp.type = 'text'; inp.maxLength = 14; inp.placeholder = 'Feld ' + (i + 1); inp.value = names[i];
+    inp.autocomplete = 'off'; inp.enterKeyHint = i === wn - 1 ? 'done' : 'next';
+    inp.addEventListener('input', () => { names[i] = inp.value; saveNames(); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); (rows.children[i+1]?.querySelector('input') || inp).focus(); if (i === wn - 1) closeSheet(); } });
+    r.append(dot, inp); rows.append(r);
+  }
+}
+function setFields(n){
+  wn = Math.min(8, Math.max(2, n)); nEl.textContent = wn;
+  try { localStorage.setItem('chooser.fields', wn); } catch(_){}
+  clearResult(); buildRows();
+}
+function openSheet(){ if (wSpin) return; document.body.classList.add('editing'); }
+function closeSheet(){ document.activeElement && document.activeElement.blur(); document.body.classList.remove('editing'); }
 document.getElementById('minus').onclick = () => setFields(wn - 1);
 document.getElementById('plus').onclick = () => setFields(wn + 1);
+document.getElementById('editBtn').onclick = openSheet;
+document.getElementById('done').onclick = closeSheet;
 setFields(wn);
 
 function setMode(m){
+  if (m === mode) return;
+  closeSheet();
   mode = m;
   document.body.classList.toggle('mode-wheel', m === 'wheel');
   document.body.classList.remove('chosen','spinning','active');
-  // laufende Fingerrunde verwerfen
   fingers.clear(); leaving = []; winners = []; state = 'waiting'; lastChange = performance.now();
-  wSpin = null; wWin = -1;
+  wSpin = null; drag = null; wWin = -1; setMsg();
   ctx.clearRect(0, 0, W, H);
 }
 document.getElementById('modeBtn').onclick = () => setMode(mode === 'wheel' ? 'fingers' : 'wheel');
 
-function spinWheel(){
-  if (wSpin) return;
-  wWin = -1; document.body.classList.remove('chosen');
-  const i = randInt(wn), a = Math.PI * 2 / wn;
-  const off = (Math.random() - 0.5) * 0.7;                   // zufällig innerhalb des Feldes
-  let target = -((i + 0.5 + off) * a);
-  const turns = 4 + randInt(3);
-  while (target < wAngle + turns * Math.PI * 2) target += Math.PI * 2;
-  wSpin = {from: wAngle, to: target, t0: performance.now(), dur: 4200 + randInt(1200), win: i, lastSeg: -1};
+// Drehung starten: v = Anfangsgeschwindigkeit in rad/s (Vorzeichen = Richtung)
+function launch(v){
+  const d = v < 0 ? -1 : 1, sp = Math.min(Math.abs(v), 30);
+  const dur = 3200 + sp * 110;                               // ms, schnelleres Anwischen = längere Drehung
+  const D0 = sp * dur / 1000 / 4;                            // Strecke passend zur Startgeschwindigkeit (ease-out ^4)
+  const i = randInt(wn), a = TAU / wn, off = (Math.random() - 0.5) * 0.7;
+  const T = -((i + 0.5 + off) * a);                          // Zufallsgewinner bestimmt das Ziel
+  const base = (((d * (T - wAngle)) % TAU) + TAU) % TAU;
+  const k = Math.max(0, Math.ceil((D0 - base) / TAU));
+  const D = base + TAU * k + TAU;                            // mindestens eine zusätzliche Umdrehung
+  wSpin = {from: wAngle, dist: d * D, t0: performance.now(), dur, win: i};
   document.body.classList.add('spinning');
   buzz(15);
 }
-document.getElementById('spinBtn').onclick = spinWheel;
-wc.addEventListener('pointerdown', () => { if (!wSpin) spinWheel(); });
+const defaultSpin = () => launch((Math.random() < .5 ? -1 : 1) * (14 + Math.random() * 8));
+document.getElementById('spinBtn').onclick = () => { if (!wSpin) { clearResult(); defaultSpin(); } };
+
+// Rad per Finger drehen und anschubsen
+function wheelGeom(){ return {cx: W / 2, cy: H / 2 - 10, R: Math.min(W * 0.44, H * 0.34)}; }
+wc.addEventListener('pointerdown', e => {
+  if (wSpin) return;
+  const g = wheelGeom();
+  drag = {id: e.pointerId, last: Math.atan2(e.clientY - g.cy, e.clientX - g.cx), x0: e.clientX, y0: e.clientY, moved: false, samples: [{t: performance.now(), a: wAngle}]};
+  try { wc.setPointerCapture(e.pointerId); } catch(_){}
+});
+wc.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 10) return;
+  if (!drag.moved) { drag.moved = true; clearResult(); drag.last = Math.atan2(e.clientY - wheelGeom().cy, e.clientX - wheelGeom().cx); }
+  const g = wheelGeom(), cur = Math.atan2(e.clientY - g.cy, e.clientX - g.cx);
+  let dl = cur - drag.last; if (dl > Math.PI) dl -= TAU; if (dl < -Math.PI) dl += TAU;
+  wAngle += dl; drag.last = cur;
+  const t = performance.now(); drag.samples.push({t, a: wAngle});
+  while (drag.samples.length > 2 && t - drag.samples[0].t > 90) drag.samples.shift();
+});
+function endDrag(e){
+  if (!drag || e.pointerId !== drag.id) return;
+  const dg = drag; drag = null;
+  if (!dg.moved) { if (!wSpin) { clearResult(); defaultSpin(); } return; }
+  const s0 = dg.samples[0], s1 = dg.samples[dg.samples.length - 1];
+  const dt = Math.max(1, performance.now() - s0.t) / 1000;
+  const v = (s1.a - s0.a) / dt;
+  if (Math.abs(v) < 2.5) return;                 // zu langsam: Rad bleibt einfach liegen
+  launch(v);
+}
+wc.addEventListener('pointerup', endDrag);
+wc.addEventListener('pointercancel', endDrag);
 
 function drawWheel(now){
   const dp = dpr;
@@ -318,36 +419,49 @@ function drawWheel(now){
   wx.clearRect(0, 0, W, H);
   if (wSpin) {
     const p = Math.min(1, (now - wSpin.t0) / wSpin.dur);
-    wAngle = wSpin.from + (wSpin.to - wSpin.from) * (1 - Math.pow(1 - p, 4));
-    const seg = Math.floor((((-wAngle) % (Math.PI*2)) + Math.PI*2) % (Math.PI*2) / (Math.PI*2 / wn));
-    if (seg !== wSpin.lastSeg) { if (wSpin.lastSeg >= 0) buzz(4); wSpin.lastSeg = seg; }
+    wAngle = wSpin.from + wSpin.dist * (1 - Math.pow(1 - p, 4));
     if (p >= 1) {
-      wWin = wSpin.win; wAngle = wSpin.to % (Math.PI * 2); wSpin = null;
+      wWin = wSpin.win; wAngle = wAngle % TAU; wSpin = null;
       document.getElementById('tint').style.background = wheelColors()[wWin];
       document.body.classList.remove('spinning'); document.body.classList.add('chosen');
-      buzz([60, 40, 120]);
+      setMsg(); buzz([60, 40, 120]);
     }
   }
-  const cx = W / 2, cy = H / 2 - 10, R2 = Math.min(W * 0.44, H * 0.34);
-  const cols = wheelColors(), a = Math.PI * 2 / wn;
+  const a = TAU / wn;
+  const seg = Math.floor(((((-wAngle) % TAU) + TAU) % TAU) / a);
+  if (seg !== lastSeg) { if (lastSeg >= 0) { kick = 1; buzz(4); } lastSeg = seg; }
+  kick *= 0.88;
+  const {cx, cy, R: R2} = wheelGeom();
+  const cols = wheelColors();
   wx.save(); wx.translate(cx, cy);
-  // Schatten-Scheibe
-  wx.beginPath(); wx.arc(0, 0, R2 * 1.07, 0, Math.PI*2); wx.fillStyle = 'rgba(20,0,60,.3)'; wx.fill();
+  wx.beginPath(); wx.arc(0, 0, R2 * 1.07, 0, TAU); wx.fillStyle = 'rgba(20,0,60,.3)'; wx.fill();
   wx.rotate(wAngle - Math.PI / 2);
+  const fs0 = Math.min(R2 * 0.15, R2 * 0.8 * Math.sin(a / 2) * 0.8);
+  wx.textBaseline = 'middle'; wx.textAlign = 'right';
   for (let i = 0; i < wn; i++) {
     wx.beginPath(); wx.moveTo(0, 0); wx.arc(0, 0, R2, i * a, (i + 1) * a); wx.closePath();
     wx.fillStyle = cols[i]; wx.fill();
-    if (wWin >= 0 && i !== wWin) { wx.fillStyle = 'rgba(30,0,80,.55)'; wx.fill(); }   // Verlierer abdunkeln
+    const nm = names[i].trim();
+    if (nm) {
+      wx.save(); wx.rotate((i + 0.5) * a);
+      let fs = fs0; wx.font = '700 ' + fs + 'px Fredoka,system-ui,sans-serif';
+      const maxW = R2 * 0.66, w = wx.measureText(nm).width;
+      if (w > maxW) { fs *= maxW / w; wx.font = '700 ' + fs + 'px Fredoka,system-ui,sans-serif'; }
+      wx.fillStyle = LIGHT.has(cols[i]) ? '#3a0ca3' : '#fff';
+      wx.fillText(nm, R2 * 0.88, 0);
+      wx.restore();
+    }
+    if (wWin >= 0 && i !== wWin) { wx.fillStyle = 'rgba(30,0,80,.55)'; wx.fill(); }
   }
   wx.strokeStyle = '#fff'; wx.lineWidth = Math.max(3, R2 * 0.025); wx.lineCap = 'round';
   for (let i = 0; i < wn; i++) { wx.beginPath(); wx.moveTo(0, 0); wx.lineTo(Math.cos(i * a) * R2, Math.sin(i * a) * R2); wx.stroke(); }
   wx.restore();
-  // Außenring + Nabe
   wx.save(); wx.translate(cx, cy);
-  wx.beginPath(); wx.arc(0, 0, R2, 0, Math.PI*2); wx.strokeStyle = '#fff'; wx.lineWidth = R2 * 0.07; wx.stroke();
-  wx.beginPath(); wx.arc(0, 0, R2 * 0.16, 0, Math.PI*2); wx.fillStyle = '#3a0ca3'; wx.fill();
+  wx.beginPath(); wx.arc(0, 0, R2, 0, TAU); wx.strokeStyle = '#fff'; wx.lineWidth = R2 * 0.07; wx.stroke();
+  wx.beginPath(); wx.arc(0, 0, R2 * 0.16, 0, TAU); wx.fillStyle = '#3a0ca3'; wx.fill();
   wx.strokeStyle = '#fff'; wx.lineWidth = R2 * 0.05; wx.stroke();
-  // Zeiger oben
+  // Zeiger wackelt bei jedem Feldwechsel
+  wx.rotate(-kick * 0.45);
   wx.beginPath(); wx.moveTo(0, -R2 * 0.86); wx.lineTo(-R2 * 0.1, -R2 * 1.15); wx.lineTo(R2 * 0.1, -R2 * 1.15); wx.closePath();
   wx.fillStyle = '#fff'; wx.strokeStyle = '#3a0ca3'; wx.lineWidth = 4; wx.lineJoin = 'round'; wx.stroke(); wx.fill();
   wx.restore();
