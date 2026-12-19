@@ -125,6 +125,11 @@ body.spinning #spinBtn{opacity:0;pointer-events:none}
 }
 #rmBtn svg{width:26px;height:26px}
 body.canRemove:not(.spinning) #rmBtn{opacity:1;pointer-events:auto;transform:none}
+body.trashing #rmBtn{opacity:1;pointer-events:none;transform:none}
+#rmBtn .lid{transform-box:view-box;transform-origin:20px 7px;transition:transform .22s cubic-bezier(.3,1.6,.5,1)}
+#rmBtn.open .lid{transform:rotate(-40deg)}
+#rmBtn.gulp{animation:gulp .35s ease}
+@keyframes gulp{0%{transform:scale(1)}40%{transform:scale(1.18,.88)}70%{transform:scale(.94,1.06)}100%{transform:scale(1)}}
 #shade{position:fixed;inset:0;z-index:7;background:rgba(10,0,30,.45);opacity:0;pointer-events:none;transition:opacity .3s ease}
 body.editing #shade{opacity:1;pointer-events:auto}
 #hint{
@@ -159,7 +164,7 @@ body.active #hint{opacity:0}
   <svg class="i-wheel" viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="2.6"><circle cx="16" cy="16" r="12"/><path d="M16 4v24M4 16h24M7.5 7.5l17 17M24.5 7.5l-17 17" stroke-width="1.6"/><circle cx="16" cy="16" r="3" fill="#fff"/></svg>
   <svg class="i-fing" viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="2.6"><circle cx="16" cy="13" r="6" fill="#fff"/><circle cx="16" cy="13" r="10"/><path d="M16 22v8" stroke-linecap="round" stroke-width="3.2"/></svg>
 </button>
-<div id="wheelView"><canvas id="wc"></canvas><div id="wmsg"></div><button id="rmBtn" aria-label="Gewinnerfeld entfernen"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><button id="spinBtn">Drehen</button></div>
+<div id="wheelView"><canvas id="wc"></canvas><div id="wmsg"></div><button id="rmBtn" aria-label="Gewinnerfeld entfernen"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><g class="lid"><path d="M4 7h16M9 7V4h6v3"/></g><path d="M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><button id="spinBtn">Drehen</button></div>
 <div id="shade"></div>
 <canvas id="slime"></canvas>
 <div id="sheet"><div class="grab"></div><h2>Namen</h2><div id="rows"></div><button id="add" aria-label="Feld hinzufügen">+ <span>Feld hinzufügen</span></button><button id="done">Fertig</button></div>
@@ -382,11 +387,25 @@ document.getElementById('add').onclick = () => {
 document.getElementById('editBtn').onclick = openSheet;
 document.getElementById('done').onclick = closeSheet;
 document.getElementById('shade').onclick = closeSheet;
+let wDel = null;   // laufende Lösch-Animation
 document.getElementById('rmBtn').onclick = () => {
-  if (wWin < 0 || wn <= 2 || wSpin) return;
-  names.splice(wWin, 1); names.push(''); saveNames();
-  buzz(20); setFields(wn - 1);
+  if (wWin < 0 || wn <= 2 || wSpin || wDel) return;
+  const r = wWin, a0 = TAU / wn;
+  const f0 = -((r + 0.5) * a0);
+  const wrap = x => ((x + Math.PI) % TAU + TAU) % TAU - Math.PI;
+  wDel = {t0: performance.now(), r, a0, a1: TAU / (wn - 1), delta0: wrap(wAngle - f0), col: wheelColors()[r], stage: 0};
+  wWin = -1; wmsg.textContent = '';
+  document.body.classList.remove('chosen'); document.body.classList.add('trashing');
+  buzz(20);
 };
+function finishDelete(){
+  const r = wDel.r; wDel = null;
+  names.splice(r, 1); names.push('');
+  wn -= 1; nEl.textContent = wn; buildRows();
+  wAngle = -((r + 0.5) * TAU / wn); ptr.prev = wAngle;
+  document.body.classList.remove('trashing');
+  clearResult();
+}
 // Namensfenster per Wischen nach unten schließen
 {
   const sh = document.getElementById('sheet');
@@ -509,7 +528,7 @@ function launch(v){
 }
 // Knopf: Rad holt kurz zurück aus, dann dreht es schnell los
 document.getElementById('spinBtn').onclick = () => {
-  if (wSpin || wWind || drag) return;
+  if (wSpin || wWind || drag || wDel) return;
   clearResult();
   wWind = {t0: performance.now(), from: wAngle};
   document.body.classList.add('spinning');
@@ -518,7 +537,7 @@ document.getElementById('spinBtn').onclick = () => {
 // Rad per Finger drehen und anschubsen
 function wheelGeom(){ return {cx: W / 2, cy: H / 2 - 10, R: Math.min(W * 0.44, H * 0.34)}; }
 wc.addEventListener('pointerdown', e => {
-  if (wSpin || wWind) return;
+  if (wSpin || wWind || wDel) return;
   const g = wheelGeom();
   drag = {id: e.pointerId, last: Math.atan2(e.clientY - g.cy, e.clientX - g.cx), x0: e.clientX, y0: e.clientY, moved: false, samples: [{t: performance.now(), a: wAngle}]};
   try { wc.setPointerCapture(e.pointerId); } catch(_){}
@@ -566,8 +585,21 @@ function drawWheel(now){
     wAngle = wWind.from - 0.45 * (1 - Math.cos(p * Math.PI)) / 2;   // zurückziehen
     if (p >= 1) { wWind = null; launch(22 + Math.random() * 6); }
   }
-  const a = TAU / wn;
   const {cx, cy, R: R2} = wheelGeom();
+  // Feld-Layout: normal gleich breit, beim Löschen schrumpft ein Feld und die anderen rücken nach
+  const st = [], wd = [];
+  let delT = 0, e1 = 0, e2 = 0;
+  if (wDel) {
+    delT = now - wDel.t0;
+    const io = x => x <= 0 ? 0 : x >= 1 ? 1 : (1 - Math.cos(Math.PI * x)) / 2;
+    e1 = io(delT / 420); e2 = io((delT - 250) / 600);
+    const wr = wDel.a0 * (1 - e1), wo = (TAU - wr) / (wn - 1);
+    let acc = 0;
+    for (let i = 0; i < wn; i++) { const w = i === wDel.r ? wr : wo; st.push(acc); wd.push(w); acc += w; }
+    wAngle = -(wDel.r * wo + wr / 2) - (wDel.a1 / 2) * e2 + wDel.delta0 * (1 - e1);
+  } else {
+    for (let i = 0; i < wn; i++) { st.push(i * TAU / wn); wd.push(TAU / wn); }
+  }
   // Zeiger: Feder zieht ihn zur Mitte, die Stifte an den Feldgrenzen schieben ihn in Drehrichtung
   {
     const dt = Math.min(0.033, Math.max(0.001, (now - (ptr.t || now)) / 1000)); ptr.t = now;
@@ -575,7 +607,7 @@ function drawWheel(now){
     ptr.v += (-700 * ptr.phi - 20 * ptr.v) * dt; ptr.phi += ptr.v * dt;
     const wrap = x => ((x + Math.PI) % TAU + TAU) % TAU - Math.PI;
     for (let j = 0; j < wn; j++) {
-      const th = wrap(j * a + wAngle), thp = wrap(j * a + ptr.prev);
+      const th = wrap(st[j] + wAngle), thp = wrap(st[j] + ptr.prev);
       if (Math.abs(th) > 0.9 && Math.abs(thp) > 0.9) continue;
       if (Math.abs(ptr.phi) >= REL) continue;                 // Zeiger ist angehoben, Stift rutscht drunter durch
       const xp = R2 * Math.sin(th), xpp = R2 * Math.sin(thp), xt = -Lp * Math.sin(ptr.phi);
@@ -592,15 +624,15 @@ function drawWheel(now){
   wx.save(); wx.translate(cx, cy);
   wx.beginPath(); wx.arc(0, 0, R2 * 1.07, 0, TAU); wx.fillStyle = 'rgba(20,0,60,.3)'; wx.fill();
   wx.rotate(wAngle - Math.PI / 2);
-  const fs0 = Math.min(R2 * 0.15, R2 * 0.8 * Math.sin(a / 2) * 0.8);
   wx.textBaseline = 'middle'; wx.textAlign = 'right';
   for (let i = 0; i < wn; i++) {
-    wx.beginPath(); wx.moveTo(0, 0); wx.arc(0, 0, R2, i * a, (i + 1) * a); wx.closePath();
+    if (wd[i] < 0.002) continue;
+    wx.beginPath(); wx.moveTo(0, 0); wx.arc(0, 0, R2, st[i], st[i] + wd[i]); wx.closePath();
     wx.fillStyle = cols[i]; wx.fill();
     const nm = names[i].trim();
-    if (nm) {
-      wx.save(); wx.rotate((i + 0.5) * a);
-      let fs = fs0; wx.font = '700 ' + fs + 'px Fredoka,system-ui,sans-serif';
+    if (nm && wd[i] > 0.12) {
+      wx.save(); wx.rotate(st[i] + wd[i] / 2);
+      let fs = Math.min(R2 * 0.15, R2 * 0.8 * Math.sin(wd[i] / 2) * 0.8); wx.font = '700 ' + fs + 'px Fredoka,system-ui,sans-serif';
       const maxW = R2 * 0.66, w = wx.measureText(nm).width;
       if (w > maxW) { fs *= maxW / w; wx.font = '700 ' + fs + 'px Fredoka,system-ui,sans-serif'; }
       wx.fillStyle = LIGHT.has(cols[i]) ? '#3a0ca3' : '#fff';
@@ -610,7 +642,7 @@ function drawWheel(now){
     if (wWin >= 0 && i !== wWin) { wx.fillStyle = 'rgba(30,0,80,.55)'; wx.fill(); }
   }
   wx.strokeStyle = '#fff'; wx.lineWidth = Math.max(3, R2 * 0.025); wx.lineCap = 'round';
-  for (let i = 0; i < wn; i++) { wx.beginPath(); wx.moveTo(0, 0); wx.lineTo(Math.cos(i * a) * R2, Math.sin(i * a) * R2); wx.stroke(); }
+  for (let i = 0; i < wn; i++) { wx.beginPath(); wx.moveTo(0, 0); wx.lineTo(Math.cos(st[i]) * R2, Math.sin(st[i]) * R2); wx.stroke(); }
   wx.restore();
   wx.save(); wx.translate(cx, cy);
   wx.beginPath(); wx.arc(0, 0, R2, 0, TAU); wx.strokeStyle = '#fff'; wx.lineWidth = R2 * 0.07; wx.stroke();
@@ -620,13 +652,59 @@ function drawWheel(now){
   // Stifte an den Feldgrenzen
   wx.save(); wx.translate(cx, cy); wx.rotate(wAngle - Math.PI / 2);
   wx.fillStyle = '#fff'; wx.strokeStyle = '#3a0ca3'; wx.lineWidth = Math.max(2, R2 * 0.012);
-  for (let i = 0; i < wn; i++) { wx.beginPath(); wx.arc(Math.cos(i * a) * R2, Math.sin(i * a) * R2, R2 * 0.035, 0, TAU); wx.fill(); wx.stroke(); }
+  for (let i = 0; i < wn; i++) {
+    if (wDel && i === wDel.r + 1 && e1 > 0.98) continue;   // zusammengefallene Stifte nur einmal zeichnen
+    wx.beginPath(); wx.arc(Math.cos(st[i]) * R2, Math.sin(st[i]) * R2, R2 * 0.035, 0, TAU); wx.fill(); wx.stroke();
+  }
   wx.restore();
   // Zeiger, drehbar gelagert über dem Rad
   wx.save(); wx.translate(cx, cy - R2 * 1.2); wx.rotate(ptr.phi);
   wx.beginPath(); wx.moveTo(0, R2 * 0.26); wx.lineTo(-R2 * 0.1, 0); wx.lineTo(R2 * 0.1, 0); wx.closePath();
   wx.fillStyle = '#fff'; wx.strokeStyle = '#3a0ca3'; wx.lineWidth = 4; wx.lineJoin = 'round'; wx.stroke(); wx.fill();
   wx.restore();
+  if (wDel) drawDrop(delT, e1, cx, cy, R2);
+}
+
+// Das gelöschte Feld wird zum Tropfen und fliegt in den Mülleimer
+function drawDrop(t, e1, cx, cy, R2){
+  const bin = document.getElementById('rmBtn'), rc = bin.getBoundingClientRect();
+  const P0 = {x: cx, y: cy - R2 * 0.58}, P1 = {x: rc.left + rc.width / 2, y: rc.top + rc.height * 0.4};
+  const C = {x: P0.x + (P1.x - P0.x) * 0.35, y: P0.y - R2 * 0.55};
+  const FLY0 = 380, FLY = 520;
+  if (wDel.stage === 0 && t > 300) { wDel.stage = 1; bin.classList.add('open'); }
+  let x = P0.x, y = P0.y, ux = 0, uy = 1, rd = R2 * 0.14 * e1, stretch = 0.15 * e1;
+  if (t > FLY0) {
+    const p = Math.min(1, (t - FLY0) / FLY), q = p * p * (1.6 - 0.6 * p);   // langsam los, dann schneller (Schwerkraft)
+    const m = 1 - q;
+    x = m * m * P0.x + 2 * m * q * C.x + q * q * P1.x;
+    y = m * m * P0.y + 2 * m * q * C.y + q * q * P1.y;
+    ux = 2 * m * (C.x - P0.x) + 2 * q * (P1.x - C.x); uy = 2 * m * (C.y - P0.y) + 2 * q * (P1.y - C.y);
+    const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
+    rd = R2 * 0.14 * (1 - 0.5 * q); stretch = 0.15 + 0.9 * Math.sin(Math.PI * Math.min(1, q * 1.1));
+    if (p >= 1) {
+      if (wDel.stage === 1) { wDel.stage = 2; bin.classList.remove('gulp'); void bin.offsetWidth; bin.classList.add('gulp'); buzz(25); }
+      rd = 0;
+    }
+  }
+  if (wDel.stage === 2 && t > FLY0 + FLY + 130) { wDel.stage = 3; bin.classList.remove('open'); }
+  if (rd > 0.5) {
+    // Tropfenform: runder Kopf in Flugrichtung, spitzer Schwanz dahinter
+    const vx = -uy, vy = ux, tail = rd * (1.2 + stretch * 1.6);
+    wx.save(); wx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    wx.beginPath();
+    wx.moveTo(x - ux * tail, y - uy * tail);
+    wx.quadraticCurveTo(x - ux * rd * 0.5 - vx * rd * 1.05, y - uy * rd * 0.5 - vy * rd * 1.05, x - vx * rd, y - vy * rd);
+    const ang = Math.atan2(uy, ux);
+    wx.arc(x, y, rd, ang - Math.PI / 2, ang + Math.PI / 2, false);
+    wx.quadraticCurveTo(x - ux * rd * 0.5 + vx * rd * 1.05, y - uy * rd * 0.5 + vy * rd * 1.05, x - ux * tail, y - uy * tail);
+    wx.closePath();
+    wx.fillStyle = wDel.col; wx.fill();
+    wx.strokeStyle = '#fff'; wx.lineWidth = Math.max(2, rd * 0.18); wx.stroke();
+    wx.beginPath(); wx.arc(x + ux * rd * 0.25 - vx * rd * 0.35, y + uy * rd * 0.25 - vy * rd * 0.35, rd * 0.22, 0, TAU);
+    wx.fillStyle = 'rgba(255,255,255,.6)'; wx.fill();
+    wx.restore();
+  }
+  if (t > 1150) finishDelete();
 }
 
 function frame(now){
