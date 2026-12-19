@@ -1,5 +1,5 @@
 // Offline-Cache: App funktioniert nach dem ersten Laden auch ohne Internet
-const CACHE = 'chooser-v5';
+const CACHE = 'chooser-v6';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
