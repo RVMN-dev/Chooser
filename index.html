@@ -112,6 +112,16 @@ body.editing #sheet{transform:none}
   transition:opacity .3s ease;
 }
 body.spinning #spinBtn{opacity:0;pointer-events:none}
+#rmBtn{
+  position:absolute;bottom:calc(38px + env(safe-area-inset-bottom));left:calc(50% - 84px - 70px);
+  width:56px;height:56px;border-radius:50%;border:0;padding:0;background:rgba(20,0,60,.35);
+  display:grid;place-items:center;cursor:pointer;touch-action:manipulation;
+  opacity:0;pointer-events:none;transform:scale(.6);transition:opacity .25s ease,transform .35s cubic-bezier(.2,1.4,.4,1);
+}
+#rmBtn svg{width:26px;height:26px}
+body.canRemove:not(.spinning) #rmBtn{opacity:1;pointer-events:auto;transform:none}
+#shade{position:fixed;inset:0;z-index:7;background:rgba(10,0,30,.45);opacity:0;pointer-events:none;transition:opacity .3s ease}
+body.editing #shade{opacity:1;pointer-events:auto}
 #hint{
   position:fixed;left:0;right:0;top:50%;transform:translateY(-50%);
   text-align:center;padding:0 24px;pointer-events:none;
@@ -145,7 +155,8 @@ body.active #hint{opacity:0}
   <svg class="i-wheel" viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="2.6"><circle cx="16" cy="16" r="12"/><path d="M16 4v24M4 16h24M7.5 7.5l17 17M24.5 7.5l-17 17" stroke-width="1.6"/><circle cx="16" cy="16" r="3" fill="#fff"/></svg>
   <svg class="i-fing" viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="2.6"><circle cx="16" cy="13" r="6" fill="#fff"/><circle cx="16" cy="13" r="10"/><path d="M16 22v8" stroke-linecap="round" stroke-width="3.2"/></svg>
 </button>
-<div id="wheelView"><canvas id="wc"></canvas><div id="wmsg"></div><button id="spinBtn">Drehen</button></div>
+<div id="wheelView"><canvas id="wc"></canvas><div id="wmsg"></div><button id="rmBtn" aria-label="Gewinnerfeld entfernen"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><button id="spinBtn">Drehen</button></div>
+<div id="shade"></div>
 <canvas id="slime"></canvas>
 <div id="sheet"><div class="grab"></div><h2>Namen</h2><div id="rows"></div><button id="done">Fertig</button></div>
 <div id="hint">
@@ -304,8 +315,9 @@ function drawPlayer(f, now, scale, alpha){
 // ---------- Modus & Glücksrad ----------
 let mode = 'fingers';
 const wc = document.getElementById('wc'), wx = wc.getContext('2d');
-const WCOL = ['#f72585','#4cc9f0','#7209b7','#4361ee'];   // ohne Weiß, damit die Knöpfe sichtbar bleiben
-const LIGHT = new Set(['#4cc9f0']);
+// 8 Farben im Paletten-Stil, ohne Weiß; so sortiert, dass Nachbarn sich gut abheben
+const WCOL = ['#f72585','#4cc9f0','#7209b7','#4895ef','#b5179e','#4361ee','#72efdd','#9d4edd'];
+const LIGHT = new Set(['#4cc9f0','#72efdd']);
 const TAU = Math.PI * 2;
 let wn = 6, wAngle = 0, wSpin = null, wWind = null, wWin = -1, drag = null;
 const ptr = {phi: 0, v: 0, t: 0, prev: 0};   // Zeiger: Auslenkung (rad) und Geschwindigkeit
@@ -315,8 +327,8 @@ try { const sv = JSON.parse(localStorage.getItem('chooser.names') || '[]'); if (
 const nEl = document.getElementById('n'), wmsg = document.getElementById('wmsg'), rows = document.getElementById('rows');
 const saveNames = () => { try { localStorage.setItem('chooser.names', JSON.stringify(names)); } catch(_){} };
 function wheelColors(){
-  const c = Array.from({length: wn}, (_, i) => WCOL[i % WCOL.length]);
-  if (wn > 1 && c[wn-1] === c[0]) c[wn-1] = '#4895ef';   // keine zwei gleichen Nachbarn
+  const c = WCOL.slice(0, wn);
+  if (wn === 5) c[4] = '#9d4edd';   // Magenta läge sonst direkt neben Pink
   return c;
 }
 function setMsg(){
@@ -324,7 +336,8 @@ function setMsg(){
   wmsg.style.color = onWhite ? '#3a0ca3' : ''; wmsg.style.textShadow = onWhite ? 'none' : '';
   if (wWin >= 0 && names[wWin].trim()) { wmsg.textContent = names[wWin].trim(); wmsg.className = 'win'; }
   else if (wWin >= 0) { wmsg.textContent = 'Feld ' + (wWin + 1); wmsg.className = 'win'; }
-  else { wmsg.textContent = 'Antippen oder Rad anschubsen'; wmsg.className = ''; }
+  else { wmsg.textContent = 'Knopf drücken oder Rad anschubsen'; wmsg.className = ''; }
+  document.body.classList.toggle('canRemove', wWin >= 0 && wn > 2);
 }
 function clearResult(){ wWin = -1; document.body.classList.remove('chosen'); setMsg(); }
 function buildRows(){
@@ -353,6 +366,33 @@ document.getElementById('minus').onclick = () => setFields(wn - 1);
 document.getElementById('plus').onclick = () => setFields(wn + 1);
 document.getElementById('editBtn').onclick = openSheet;
 document.getElementById('done').onclick = closeSheet;
+document.getElementById('shade').onclick = closeSheet;
+document.getElementById('rmBtn').onclick = () => {
+  if (wWin < 0 || wn <= 2 || wSpin) return;
+  names.splice(wWin, 1); names.push(''); saveNames();
+  buzz(20); setFields(wn - 1);
+};
+// Namensfenster per Wischen nach unten schließen
+{
+  const sh = document.getElementById('sheet');
+  let y0 = null, dy = 0, t0 = 0;
+  sh.addEventListener('touchstart', e => {
+    if (sh.scrollTop > 0) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; t0 = performance.now();
+  }, {passive: true});
+  sh.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy > 0) { e.preventDefault(); sh.style.transition = 'none'; sh.style.transform = 'translateY(' + dy + 'px)'; }
+  }, {passive: false});
+  sh.addEventListener('touchend', () => {
+    if (y0 === null) return;
+    const v = dy / Math.max(1, performance.now() - t0);
+    sh.style.transition = ''; sh.style.transform = '';
+    if (dy > 90 || (dy > 30 && v > 0.5)) closeSheet();
+    y0 = null;
+  });
+}
 setFields(wn);
 
 function setMode(m){
@@ -367,61 +407,75 @@ function setMode(m){
 }
 // Schleim-Übergang: Glücksrad kommt von rechts, Chooser von links
 const sc = document.getElementById('slime'), sx = sc.getContext('2d');
+const SLIME_COLS = ['#f72585','#4cc9f0','#b5179e','#4361ee','#72efdd','#9d4edd','#4895ef','#7209b7'];
 let slime = null;
+function mkDrips(){
+  const d = [], n = 4 + randInt(2);
+  for (let i = 0; i < n; i++) d.push({y: (i + 0.25 + Math.random() * 0.5) / n, r: Math.random(), L: 0.15 + Math.pow(Math.random(), 0.6) * 0.85, ph: Math.random() * TAU});
+  return d;
+}
 function startSlime(target){
   if (slime) return;
-  const drips = [], n = 4 + randInt(2);
-  for (let i = 0; i < n; i++) drips.push({
-    y: (i + 0.25 + Math.random() * 0.5) / n,   // relative Höhe
-    r: 0.5 + Math.random() * 0.5,              // relative Dicke
-    L: 0.15 + Math.pow(Math.random(), 0.6) * 0.85,   // relative Länge
-    ph: Math.random() * TAU
-  });
-  slime = {target, fromRight: target === 'wheel', t0: performance.now(), swapped: false, drips};
+  const pool = [...SLIME_COLS], cols = [];
+  for (let i = 0; i < 3; i++) cols.push(pool.splice(randInt(pool.length), 1)[0]);   // jedes Mal andere Farben
+  slime = {target, fromRight: target === 'wheel', t0: performance.now(), swapped: false, front: mkDrips(), back: mkDrips(), cols, tilt: Math.random()};
   document.body.classList.add('sliming');
   buzz(10);
 }
 document.getElementById('modeBtn').onclick = () => startSlime(mode === 'wheel' ? 'fingers' : 'wheel');
 
-function slimePath(e, dir, grow, now){
-  // Fläche von der fernen Seite bis zur Kante e, Tropfen ragen in Richtung dir heraus
-  const far = dir < 0 ? W + 50 : -50, rBase = Math.max(18, Math.min(W, H) * 0.07);
-  sx.beginPath(); sx.moveTo(far, -20); sx.lineTo(e, -20);
-  for (const d of slime.drips) {
-    const r = Math.min(rBase * (0.7 + d.r * 0.6), H / slime.drips.length / 6.5), y = d.y * H;
-    const L = r + (W * 0.7 * d.L + 8 * Math.sin(now / 160 + d.ph)) * grow;
-    const tip = e + dir * Math.max(r * 2.2, L - r);
-    sx.lineTo(e, y - r * 3);
-    sx.quadraticCurveTo(e, y - r, e + dir * r * 1.6, y - r);
-    sx.lineTo(tip, y - r);
-    sx.arc(tip, y, r, -Math.PI / 2, Math.PI / 2, dir < 0);
-    sx.lineTo(e + dir * r * 1.6, y + r);
-    sx.quadraticCurveTo(e, y + r, e, y + r * 3);
+// Eine Kante mit Tropfen. dir: Richtung der Tropfen, bow: Durchbiegung durch Tempo, down: Laufrichtung des Pfads
+function slimeEdge(e, dir, drips, grow, bow, down, now){
+  const rBase = Math.max(18, Math.min(W, H) * 0.07);
+  const ex = y => e + dir * bow * (1 - Math.pow(2 * y / H - 1, 2));
+  const list = drips.map(d => {
+    const r = Math.min(rBase * (0.7 + d.r * 0.6), H / drips.length / 6.5);
+    return {y: d.y * H, r, L: r + (W * 0.7 * d.L + 8 * Math.sin(now / 160 + d.ph)) * grow};
+  });
+  if (!down) list.reverse();
+  const s = down ? 1 : -1;
+  let cur = down ? -20 : H + 20;
+  for (const d of list) {
+    const {y, r} = d, start = y - s * r * 3;
+    for (let yy = cur; s * (start - yy) > 0; yy += s * 24) sx.lineTo(ex(yy), yy);
+    const b = ex(y), tip = b + dir * Math.max(r * 2.2, d.L - r);
+    sx.lineTo(ex(start), start);
+    sx.quadraticCurveTo(b, y - s * r, b + dir * r * 1.6, y - s * r);
+    sx.lineTo(tip, y - s * r);
+    sx.arc(tip, y, r, -s * Math.PI / 2, s * Math.PI / 2, down ? dir < 0 : dir > 0);
+    sx.lineTo(b + dir * r * 1.6, y + s * r);
+    sx.quadraticCurveTo(b, y + s * r, ex(y + s * r * 3), y + s * r * 3);
+    cur = y + s * r * 3;
   }
-  sx.lineTo(e, H + 20); sx.lineTo(far, H + 20); sx.closePath();
+  const end = down ? H + 20 : -20;
+  for (let yy = cur; s * (end - yy) > 0; yy += s * 24) sx.lineTo(ex(yy), yy);
+  sx.lineTo(ex(end), end);
 }
 function drawSlime(now){
   if (!slime) return;
   if (sc.width !== W * dpr || sc.height !== H * dpr) { sc.width = W * dpr; sc.height = H * dpr; }
-  const IN = 520, OUT = 560, t = now - slime.t0;
-  // Spiegeln, wenn der Schleim von links kommt
+  const TOTAL = 1150, t = Math.min(1, (now - slime.t0) / TOTAL);
   sx.setTransform(1, 0, 0, 1, 0, 0); sx.clearRect(0, 0, sc.width, sc.height);
+  if (t >= 1) { slime = null; document.body.classList.remove('sliming'); return; }
   if (slime.fromRight) sx.setTransform(dpr, 0, 0, dpr, 0, 0); else sx.setTransform(-dpr, 0, 0, dpr, W * dpr, 0);
-  const g = sx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#f72585'); g.addColorStop(.6, '#e0218a'); g.addColorStop(1, '#b5179e');
-  const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-  const rim = Math.max(5, Math.min(W, H) * 0.016), maxL = W * 0.85 + 80;
-  if (t < IN) {
-    const p = t / IN;
-    slimePath(W - (W + Math.min(W, H) * 0.25) * ease(p), -1, Math.min(1, p * 3), now);   // rollt von rechts herein
-  } else {
-    if (!slime.swapped) { slime.swapped = true; setMode(slime.target); }
-    const p = Math.min(1, (t - IN) / OUT);
-    slimePath(W + 2 - (W + maxL) * ease(p), 1, 1 - p * 0.85, now);     // zieht nach links ab, Tropfen ziehen nach
-    if (p >= 1) { slime = null; document.body.classList.remove('sliming'); sx.setTransform(1,0,0,1,0,0); sx.clearRect(0, 0, sc.width, sc.height); return; }
-  }
+  // Weiche Geschwindigkeitskurve: Vorder- und Hinterkante laufen zeitversetzt auf derselben Sinus-Kurve
+  const M = W * 0.75 + 80, D = 0.42;
+  const pf = Math.min(1, t / (1 - D)), pb = Math.max(0, (t - D) / (1 - D));
+  const curve = p => (1 - Math.cos(Math.PI * p)) / 2, speed = p => Math.sin(Math.PI * p);
+  const lead = W - (W + M) * curve(pf);
+  const trail = W + M - (W + 2 * M) * curve(pb);
+  const bowF = W * 0.16 * speed(pf), bowB = W * 0.16 * speed(pb);
+  if (!slime.swapped && ((lead <= 0 && trail >= W) || t > 0.55)) { slime.swapped = true; setMode(slime.target); }
+  sx.beginPath();
+  sx.moveTo(trail, -20);
+  slimeEdge(lead, -1, slime.front, Math.min(1, pf * 2.5), bowF, true, now);   // Vorderkante, Tropfen voraus
+  slimeEdge(trail, 1, slime.back, 1 - pb * 0.8, bowB, false, now);            // Hinterkante, Tropfen ziehen nach
+  sx.closePath();
+  const [c1, c2, c3] = slime.cols;
+  const g = sx.createLinearGradient(0, 0, W * slime.tilt, H);
+  g.addColorStop(0, c1); g.addColorStop(.5, c2); g.addColorStop(1, c3);
   sx.fillStyle = g; sx.fill();
-  sx.strokeStyle = '#ff8fc8'; sx.lineWidth = rim; sx.lineJoin = 'round'; sx.stroke();
+  sx.strokeStyle = 'rgba(255,255,255,.45)'; sx.lineWidth = Math.max(5, Math.min(W, H) * 0.016); sx.lineJoin = 'round'; sx.stroke();
 }
 
 // Drehung starten: v = Anfangsgeschwindigkeit in rad/s (Vorzeichen = Richtung)
