@@ -626,7 +626,7 @@ function drawWheel(now){
   wx.rotate(wAngle - Math.PI / 2);
   wx.textBaseline = 'middle'; wx.textAlign = 'right';
   for (let i = 0; i < wn; i++) {
-    if (wd[i] < 0.002) continue;
+    if (wd[i] < 0.002 || (wDel && i === wDel.r)) continue;
     wx.beginPath(); wx.moveTo(0, 0); wx.arc(0, 0, R2, st[i], st[i] + wd[i]); wx.closePath();
     wx.fillStyle = cols[i]; wx.fill();
     const nm = names[i].trim();
@@ -665,43 +665,73 @@ function drawWheel(now){
   if (wDel) drawDrop(delT, e1, cx, cy, R2);
 }
 
-// Das gelöschte Feld wird zum Tropfen und fliegt in den Mülleimer
+// Das gelöschte Feld löst sich als Masse aus dem Rad, wird rund und fließt als Tropfen in den Mülleimer
 function drawDrop(t, e1, cx, cy, R2){
   const bin = document.getElementById('rmBtn'), rc = bin.getBoundingClientRect();
-  const P0 = {x: cx, y: cy - R2 * 0.58}, P1 = {x: rc.left + rc.width / 2, y: rc.top + rc.height * 0.4};
-  const C = {x: P0.x + (P1.x - P0.x) * 0.35, y: P0.y - R2 * 0.55};
-  const FLY0 = 380, FLY = 520;
-  if (wDel.stage === 0 && t > 300) { wDel.stage = 1; bin.classList.add('open'); }
-  let x = P0.x, y = P0.y, ux = 0, uy = 1, rd = R2 * 0.14 * e1, stretch = 0.15 * e1;
-  if (t > FLY0) {
-    const p = Math.min(1, (t - FLY0) / FLY), q = p * p * (1.6 - 0.6 * p);   // langsam los, dann schneller (Schwerkraft)
-    const m = 1 - q;
-    x = m * m * P0.x + 2 * m * q * C.x + q * q * P1.x;
-    y = m * m * P0.y + 2 * m * q * C.y + q * q * P1.y;
-    ux = 2 * m * (C.x - P0.x) + 2 * q * (P1.x - C.x); uy = 2 * m * (C.y - P0.y) + 2 * q * (P1.y - C.y);
-    const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
-    rd = R2 * 0.14 * (1 - 0.5 * q); stretch = 0.15 + 0.9 * Math.sin(Math.PI * Math.min(1, q * 1.1));
-    if (p >= 1) {
-      if (wDel.stage === 1) { wDel.stage = 2; bin.classList.remove('gulp'); void bin.offsetWidth; bin.classList.add('gulp'); buzz(25); }
-      rd = 0;
+  const io = x => x <= 0 ? 0 : x >= 1 ? 1 : (1 - Math.cos(Math.PI * x)) / 2;
+  if (!wDel.shape) {
+    // Umriss des Feldes (Keil oben unter dem Zeiger) als Polygon, dazu Schwerpunkt und Radien in N Richtungen
+    const half = wDel.a0 / 2, poly = [[cx, cy]];
+    for (let k = 0; k <= 16; k++) { const ang = -Math.PI / 2 - half + (2 * half) * k / 16; poly.push([cx + Math.cos(ang) * R2, cy + Math.sin(ang) * R2]); }
+    let A = 0, gx = 0, gy = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length], c = x1 * y2 - x2 * y1;
+      A += c; gx += (x1 + x2) * c; gy += (y1 + y2) * c;
     }
+    A /= 2; gx /= 6 * A; gy /= 6 * A;
+    const N = 48, d = [];
+    for (let k = 0; k < N; k++) {
+      const th = k / N * TAU, dx = Math.cos(th), dy = Math.sin(th);
+      let best = 1e9;
+      for (let i = 0; i < poly.length; i++) {
+        const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length];
+        const ex = x2 - x1, ey = y2 - y1, den = dx * ey - dy * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const tt = ((x1 - gx) * ey - (y1 - gy) * ex) / den, uu = ((x1 - gx) * dy - (y1 - gy) * dx) / den;
+        if (tt > 0 && uu >= 0 && uu <= 1) best = Math.min(best, tt);
+      }
+      d.push(best);
+    }
+    wDel.shape = {gx, gy, d, rb: Math.sqrt(Math.abs(A) / Math.PI)};
+  }
+  const S = wDel.shape, N = S.d.length;
+  const P1 = {x: rc.left + rc.width / 2, y: rc.top + rc.height * 0.4};
+  const C = {x: S.gx + (P1.x - S.gx) * 0.3, y: S.gy - R2 * 0.45};
+  const MORPH = 360, FLY0 = 300, FLY = 560;
+  if (wDel.stage === 0 && t > 300) { wDel.stage = 1; bin.classList.add('open'); }
+  const m = io(t / MORPH);                                         // Keil -> runde Masse
+  let x = S.gx, y = S.gy, ux = 0, uy = 1, q = 0, stretch = 0;
+  if (t > FLY0) {
+    const p = Math.min(1, (t - FLY0) / FLY);
+    q = p * p * (1.6 - 0.6 * p);                                   // langsam los, dann schneller
+    const k = 1 - q;
+    x = k * k * S.gx + 2 * k * q * C.x + q * q * P1.x;
+    y = k * k * S.gy + 2 * k * q * C.y + q * q * P1.y;
+    ux = 2 * k * (C.x - S.gx) + 2 * q * (P1.x - C.x); uy = 2 * k * (C.y - S.gy) + 2 * q * (P1.y - C.y);
+    const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
+    stretch = Math.sin(Math.PI * Math.min(1, p * 1.05)) * 1.6;     // im Flug lang gezogen, am Ziel wieder rund
+    if (p >= 1 && wDel.stage === 1) { wDel.stage = 2; bin.classList.remove('gulp'); void bin.offsetWidth; bin.classList.add('gulp'); buzz(25); }
   }
   if (wDel.stage === 2 && t > FLY0 + FLY + 130) { wDel.stage = 3; bin.classList.remove('open'); }
-  if (rd > 0.5) {
-    // Tropfenform: runder Kopf in Flugrichtung, spitzer Schwanz dahinter
-    const vx = -uy, vy = ux, tail = rd * (1.2 + stretch * 1.6);
+  const rb = S.rb * (1 - 0.35 * m) * (1 - 0.6 * q) * (wDel.stage >= 2 ? 0 : 1);   // zieht sich zusammen
+  if (rb > 0.5) {
+    const angU = Math.atan2(uy, ux), pts = [];
+    for (let k = 0; k < N; k++) {
+      const th = k / N * TAU;
+      const wob = 1 + 0.05 * Math.sin(3 * th + t / 70) * (1 - q);  // leichtes Wabern der Masse
+      let r = (S.d[k] * (1 - m) + S.rb * m) * (rb / S.rb) * wob;
+      const back = -Math.cos(th - angU);                             // 1 = genau entgegen der Flugrichtung
+      if (back > 0) r *= 1 + stretch * Math.pow(back, 4);            // spitzer Schwanz hinten
+      else r *= 1 - 0.12 * stretch * Math.pow(-back, 2);             // Kopf leicht abgeflacht
+      pts.push([x + Math.cos(th) * r, y + Math.sin(th) * r]);
+    }
     wx.save(); wx.setTransform(dpr, 0, 0, dpr, 0, 0);
     wx.beginPath();
-    wx.moveTo(x - ux * tail, y - uy * tail);
-    wx.quadraticCurveTo(x - ux * rd * 0.5 - vx * rd * 1.05, y - uy * rd * 0.5 - vy * rd * 1.05, x - vx * rd, y - vy * rd);
-    const ang = Math.atan2(uy, ux);
-    wx.arc(x, y, rd, ang - Math.PI / 2, ang + Math.PI / 2, false);
-    wx.quadraticCurveTo(x - ux * rd * 0.5 + vx * rd * 1.05, y - uy * rd * 0.5 + vy * rd * 1.05, x - ux * tail, y - uy * tail);
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    let s0 = mid(pts[N - 1], pts[0]); wx.moveTo(s0[0], s0[1]);
+    for (let k = 0; k < N; k++) { const nx = mid(pts[k], pts[(k + 1) % N]); wx.quadraticCurveTo(pts[k][0], pts[k][1], nx[0], nx[1]); }
     wx.closePath();
     wx.fillStyle = wDel.col; wx.fill();
-    wx.strokeStyle = '#fff'; wx.lineWidth = Math.max(2, rd * 0.18); wx.stroke();
-    wx.beginPath(); wx.arc(x + ux * rd * 0.25 - vx * rd * 0.35, y + uy * rd * 0.25 - vy * rd * 0.35, rd * 0.22, 0, TAU);
-    wx.fillStyle = 'rgba(255,255,255,.6)'; wx.fill();
     wx.restore();
   }
   if (t > 1150) finishDelete();
